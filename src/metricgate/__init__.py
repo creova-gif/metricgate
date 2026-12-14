@@ -1,5 +1,6 @@
 """MetricGate: governed semantic layer & verified SQL compiler for AI agents."""
 
+from metricgate.audit import AuditError, AuditLogger
 from metricgate.backends import Backend, BigQueryBackend, DuckDBBackend, PostgresBackend
 from metricgate.compiler import Compiler, compile_metric
 from metricgate.enterprise import GovernanceContext
@@ -11,7 +12,13 @@ from metricgate.errors import (
     UnsafeSqlError,
 )
 from metricgate.schema import MetricQuery, SemanticLayer
-from metricgate.service import query_governed_metric
+from metricgate.service import (
+    QueryReceipt,
+    describe_metric,
+    list_metrics,
+    query_governed_metric,
+    query_governed_metric_receipt,
+)
 from metricgate.verify import verify_read_only
 
 
@@ -20,6 +27,8 @@ def healthcheck() -> str:
 
 
 __all__ = [
+    "AuditError",
+    "AuditLogger",
     "Backend",
     "BigQueryBackend",
     "Compiler",
@@ -30,11 +39,15 @@ __all__ = [
     "MetricGateError",
     "MetricQuery",
     "PostgresBackend",
+    "QueryReceipt",
     "SchemaError",
     "SemanticLayer",
     "UnsafeSqlError",
     "compile_metric",
+    "describe_metric",
     "healthcheck",
+    "list_metrics",
     "query_governed_metric",
+    "query_governed_metric_receipt",
     "verify_read_only",
 ]

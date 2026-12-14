@@ -171,6 +171,55 @@ class Compiler:
         sql = select.sql(dialect=self.dialect)
         return verify_read_only(sql, self.layer.catalog(), self.dialect)
 
+    def explain(self, query: MetricQuery) -> dict[str, Any]:
+        """Describe what compile() will emit: joins, predicates, limit (E11).
+
+        Replays the same resolution steps without generating SQL. Raises the
+        same GovernanceError/SchemaError for disallowed requests.
+        """
+        metric = self.layer.metric_named(query.metric)
+        base = self.layer.model_named(metric.model)
+        unknown_dims = [d for d in query.dimensions if d not in metric.dimensions]
+        if unknown_dims:
+            raise GovernanceError(
+                f"dimensions {unknown_dims} not allowed on metric {metric.name!r}"
+            )
+        unknown_filters = [f for f in query.filters if f not in metric.filters]
+        if unknown_filters:
+            raise GovernanceError(
+                f"filters {unknown_filters} not allowed on metric {metric.name!r}"
+            )
+        needed_models = {base.name}
+        for dim in query.dimensions:
+            model, _ = self.layer.resolve_field(metric, dim)
+            needed_models.add(model.name)
+        for field in query.filters:
+            model, _ = self.layer.resolve_field(metric, field)
+            needed_models.add(model.name)
+        joins = self.layer.reachable(base, sorted(needed_models - {base.name}))
+        limit = (
+            metric.limit_max
+            if query.limit is None
+            else min(query.limit, metric.limit_max)
+        )
+        return {
+            "metric": metric.name,
+            "base_table": base.table,
+            "joins": [
+                {
+                    "table": self.layer.model_named(j.to).table,
+                    "on": f"{base.table}.{j.left_key} = "
+                    f"{self.layer.model_named(j.to).table}.{j.right_key}",
+                }
+                for j in joins.values()
+            ],
+            "dimensions": list(query.dimensions),
+            "filters": {k: v for k, v in query.filters.items()},
+            "limit": limit,
+            "verification": "read-only AST check: SELECT only, no "
+            "DDL/DML/union/subquery, allowlisted tables/columns/functions",
+        }
+
 
 def compile_metric(
     layer: SemanticLayer,

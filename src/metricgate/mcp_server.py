@@ -11,9 +11,14 @@ import importlib
 import os
 from typing import Any
 
+from metricgate.audit import AuditLogger
 from metricgate.backends import Backend, DuckDBBackend
 from metricgate.schema import SemanticLayer
-from metricgate.service import query_governed_metric
+from metricgate.service import (
+    describe_metric,
+    list_metrics,
+    query_governed_metric_receipt,
+)
 
 
 def create_server(
@@ -37,22 +42,36 @@ def create_server(
 
     server = server_cls(name)
 
+    audit = AuditLogger.from_env()
+
     @server.tool()  # type: ignore[untyped-decorator]
     def governed_metric(
         metric: str,
         dimensions: list[str] | None = None,
         filters: dict[str, Any] | None = None,
         limit: int | None = None,
-    ) -> list[dict[str, Any]]:
-        """Query a governed business metric; SQL is compiled and verified read-only."""
-        return query_governed_metric(
+    ) -> dict[str, Any]:
+        """Query a governed metric; returns rows plus the verifiable receipt
+        (definition, schema version, compiled SQL, verification stamp)."""
+        return query_governed_metric_receipt(
             layer,
             backend,
             metric,
             dimensions=dimensions,
             filters=filters,
             limit=limit,
-        )
+            audit=audit,
+        ).model_dump()
+
+    @server.tool()  # type: ignore[untyped-decorator]
+    def list_governed_metrics() -> list[dict[str, Any]]:
+        """List every declared metric an agent may query."""
+        return list_metrics(layer)
+
+    @server.tool()  # type: ignore[untyped-decorator]
+    def describe_governed_metric(metric: str) -> dict[str, Any]:
+        """Return the full governed contract for one metric."""
+        return describe_metric(layer, metric)
 
     return server
 

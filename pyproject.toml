@@ -36,6 +36,7 @@ dev = ["pytest>=8.0", "mypy>=1.11", "ruff>=0.6", "types-pyyaml"]
 Repository = "https://github.com/creova-gif/metricgate"
 
 [project.scripts]
+metricgate = "metricgate.cli:main"
 metricgate-mcp = "metricgate.mcp_server:main"
 
 [tool.hatch.build.targets.wheel]
