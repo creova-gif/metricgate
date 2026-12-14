@@ -59,6 +59,24 @@ METRICGATE_SCHEMA=metrics.yaml METRICGATE_DUCKDB=warehouse.duckdb metricgate-mcp
 Or build the server programmatically with
 `metricgate.mcp_server.create_server(layer, backend)`.
 
+Agents can also self-serve: `list_governed_metrics` and
+`describe_governed_metric` expose the declared catalog, and every
+`governed_metric` call returns a `QueryReceipt` — rows plus the metric
+definition, schema version, compiled SQL, and verification stamp.
+
+### CLI + remote serving
+
+```bash
+metricgate check metrics.yaml                # lint the schema
+metricgate sql metrics.yaml revenue --dim status --explain   # verified SQL dry-run
+
+# shared team endpoint (streamable-http + bearer auth):
+METRICGATE_SCHEMA=metrics.yaml METRICGATE_TOKEN=... metricgate-serve
+```
+
+Set `METRICGATE_AUDIT_LOG=/path/audit.jsonl` to append a structured record
+(who, metric, filters, SQL, rows) to every governed call.
+
 ## Docs
 
 | Document | Contents |

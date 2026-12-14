@@ -5,6 +5,24 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Added
+- Discovery tools: `list_metrics`/`describe_metric` service APIs and
+  `list_governed_metrics`/`describe_governed_metric` MCP tools.
+- Evidence envelope: `query_governed_metric_receipt` returns a `QueryReceipt`
+  (metric definition, schema version, compiled SQL, verification stamp) and
+  `governed_metric` now returns it. `query_governed_metric` keeps returning
+  raw rows for back-compat.
+- Append-only JSONL audit log (`metricgate.audit.AuditLogger`; env:
+  `METRICGATE_AUDIT_LOG`, `METRICGATE_AUDIT_STRICT`).
+- `metricgate` CLI: `check` (schema lint + optional live-DuckDB check),
+  `metrics`, `describe`, `sql` (verified SQL dry-run) with `--explain`.
+- Real Postgres + BigQuery adapter coverage: injectable connections/clients,
+  dialect render tests, BigQuery dry-run cost estimate.
+- `metricgate-serve`: streamable-http MCP transport with constant-time
+  bearer-token auth (`METRICGATE_TOKEN` required; `metricgate[serve]` extra).
+
 ## [0.1.0] - 2026-12-14
 
 ### Added

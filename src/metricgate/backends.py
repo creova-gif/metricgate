@@ -40,7 +40,10 @@ class DuckDBBackend:
 class PostgresBackend:
     dialect = "postgres"
 
-    def __init__(self, dsn: str) -> None:
+    def __init__(self, dsn: str, *, conn: Any = None) -> None:
+        if conn is not None:
+            self._con = conn
+            return
         try:
             import psycopg  # type: ignore[import-not-found]
         except ImportError as exc:
@@ -62,7 +65,11 @@ class PostgresBackend:
 class BigQueryBackend:
     dialect = "bigquery"
 
-    def __init__(self, project: str | None = None) -> None:
+    def __init__(self, project: str | None = None, *, client: Any = None) -> None:
+        if client is not None:
+            self._bigquery = None
+            self._client = client
+            return
         try:
             from google.cloud import bigquery  # type: ignore[import-not-found]
         except ImportError as exc:
@@ -74,8 +81,15 @@ class BigQueryBackend:
 
     def estimate_scanned_bytes(self, sql: str) -> int:
         """Dry-run estimate of bytes the query would process."""
-        job_config = self._bigquery.QueryJobConfig(dry_run=True, use_query_cache=False)
-        job = self._client.query(sql, job_config=job_config)
+        if self._bigquery is not None:
+            job_config = self._bigquery.QueryJobConfig(
+                dry_run=True, use_query_cache=False
+            )
+            job = self._client.query(sql, job_config=job_config)
+        else:
+            # Injected test clients may not model QueryJobConfig; a callable
+            # attribute keeps the dry-run path duck-typed.
+            job = self._client.query(sql, dry_run=True)
         return int(job.total_bytes_processed)
 
     def execute(self, sql: str) -> Rows:
