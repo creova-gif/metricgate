@@ -1,0 +1,35 @@
+version: "1"
+models:
+  - name: orders
+    table: orders
+    columns: [id, org_id, customer_id, amount, status, created_at]
+    rls_column: org_id
+    joins:
+      - to: customers
+        left_key: customer_id
+        right_key: id
+  - name: customers
+    table: customers
+    columns: [id, org_id, name, segment]
+    rls_column: org_id
+metrics:
+  - name: revenue
+    model: orders
+    description: "Total order revenue"
+    measure:
+      type: sum
+      column: amount
+    dimensions: [status, customers.segment]
+    filters: [status, created_at, customers.segment]
+    limit_max: 500
+  - name: order_count
+    model: orders
+    measure:
+      type: count
+    dimensions: [status]
+    filters: [created_at]
+  - name: unique_buyers
+    model: orders
+    measure:
+      type: count_distinct
+      column: customer_id

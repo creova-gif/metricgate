@@ -1,0 +1,53 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "metricgate"
+version = "0.1.0"
+description = "Governed semantic layer and verified SQL compiler for AI agents"
+readme = "README.md"
+requires-python = ">=3.12"
+license = { text = "Apache-2.0" }
+authors = [{ name = "Sorvex Labs" }]
+keywords = ["semantic-layer", "sql", "governance", "mcp", "ai-agents"]
+classifiers = [
+    "Development Status :: 3 - Alpha",
+    "Intended Audience :: Developers",
+    "License :: OSI Approved :: Apache Software License",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Topic :: Database",
+]
+dependencies = [
+    "pydantic>=2.9",
+    "pyyaml>=6.0",
+    "sqlglot>=25.0",
+]
+
+[project.optional-dependencies]
+duckdb = ["duckdb>=1.0"]
+postgres = ["psycopg>=3.1"]
+bigquery = ["google-cloud-bigquery>=3.25"]
+mcp = ["mcp>=1.9"]
+dev = ["pytest>=8.0", "mypy>=1.11", "ruff>=0.6", "types-pyyaml"]
+
+[project.urls]
+Repository = "https://github.com/creova-gif/metricgate"
+
+[project.scripts]
+metricgate-mcp = "metricgate.mcp_server:main"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/metricgate"]
+
+[tool.pytest.ini_options]
+pythonpath = ["src"]
+testpaths = ["tests"]
+
+[tool.mypy]
+strict = true
+mypy_path = "src"
+
+[tool.ruff]
+target-version = "py312"
