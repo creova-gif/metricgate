@@ -11,7 +11,14 @@ from typing import Any, cast
 from sqlglot import exp
 
 from metricgate.errors import GovernanceError, SchemaError
-from metricgate.schema import FilterValue, Metric, MetricQuery, Model, SemanticLayer
+from metricgate.schema import (
+    FilterValue,
+    Join,
+    Metric,
+    MetricQuery,
+    Model,
+    SemanticLayer,
+)
 from metricgate.verify import verify_read_only
 
 
@@ -117,39 +124,75 @@ class Compiler:
         self.layer = layer
         self.dialect = dialect
 
-    def compile(self, query: MetricQuery) -> str:
-        metric = self.layer.metric_named(query.metric)
-        base = self.layer.model_named(metric.model)
+    def _resolve(
+        self, query: MetricQuery
+    ) -> tuple[
+        list[Metric],
+        Model,
+        list[exp.Column],
+        list[tuple[Model, str, FilterValue]],
+        dict[str, Join],
+        int,
+    ]:
+        """Resolve a query against every metric's allowlists.
 
-        unknown_dims = [d for d in query.dimensions if d not in metric.dimensions]
-        if unknown_dims:
+        Returns (metrics, base, dim_cols, filter_fields, joins, limit).
+        Multi-metric queries require a shared base model; each dimension and
+        filter must be permitted by *every* queried metric.
+        """
+        metrics = [self.layer.metric_named(name) for name in query.metric_names()]
+        base = self.layer.model_named(metrics[0].model)
+        if any(self.layer.model_named(m.model).name != base.name for m in metrics):
             raise GovernanceError(
-                f"dimensions {unknown_dims} not allowed on metric {metric.name!r}"
+                "multi-metric queries require a shared base model: "
+                f"{[m.model for m in metrics]}"
             )
-        unknown_filters = [f for f in query.filters if f not in metric.filters]
-        if unknown_filters:
-            raise GovernanceError(
-                f"filters {unknown_filters} not allowed on metric {metric.name!r}"
-            )
+        for metric in metrics:
+            unknown_dims = [
+                d for d in query.dimensions if d not in metric.dimensions
+            ]
+            if unknown_dims:
+                raise GovernanceError(
+                    f"dimensions {unknown_dims} not allowed on metric {metric.name!r}"
+                )
+            unknown_filters = [
+                f for f in query.filters if f not in metric.filters
+            ]
+            if unknown_filters:
+                raise GovernanceError(
+                    f"filters {unknown_filters} not allowed on metric {metric.name!r}"
+                )
 
         # Resolve every referenced field to (model, column); collect which
         # models are actually needed so joins stay minimal and declared.
         needed_models = {base.name}
         dim_cols: list[exp.Column] = []
         for dim in query.dimensions:
-            model, column = self.layer.resolve_field(metric, dim)
+            model, column = self.layer.resolve_field(metrics[0], dim)
             needed_models.add(model.name)
             dim_cols.append(_column(model, column))
         filter_fields: list[tuple[Model, str, FilterValue]] = []
         for field, value in query.filters.items():
-            model, column = self.layer.resolve_field(metric, field)
+            model, column = self.layer.resolve_field(metrics[0], field)
             needed_models.add(model.name)
             filter_fields.append((model, column, value))
 
         joins = self.layer.reachable(base, sorted(needed_models - {base.name}))
+        limit_max = min(m.limit_max for m in metrics)
+        limit = limit_max if query.limit is None else min(query.limit, limit_max)
+        if limit <= 0:
+            raise GovernanceError("limit must be positive")
+        return metrics, base, dim_cols, filter_fields, joins, limit
+
+    def compile(self, query: MetricQuery) -> str:
+        metrics, base, dim_cols, filter_fields, joins, limit = self._resolve(query)
 
         select = exp.select(
-            exp.alias_(_measure_expr(metric, base), metric.name), *dim_cols
+            *(
+                exp.alias_(_measure_expr(m, base), m.name)
+                for m in metrics
+            ),
+            *dim_cols,
         ).from_(base.table)
         for table_name, join in joins.items():
             target = self.layer.model_named(join.to)
@@ -163,9 +206,6 @@ class Compiler:
 
         if dim_cols:
             select = select.group_by(*dim_cols)
-        limit = metric.limit_max if query.limit is None else min(query.limit, metric.limit_max)
-        if limit <= 0:
-            raise GovernanceError("limit must be positive")
         select = select.limit(limit)
 
         sql = select.sql(dialect=self.dialect)
@@ -177,33 +217,10 @@ class Compiler:
         Replays the same resolution steps without generating SQL. Raises the
         same GovernanceError/SchemaError for disallowed requests.
         """
-        metric = self.layer.metric_named(query.metric)
-        base = self.layer.model_named(metric.model)
-        unknown_dims = [d for d in query.dimensions if d not in metric.dimensions]
-        if unknown_dims:
-            raise GovernanceError(
-                f"dimensions {unknown_dims} not allowed on metric {metric.name!r}"
-            )
-        unknown_filters = [f for f in query.filters if f not in metric.filters]
-        if unknown_filters:
-            raise GovernanceError(
-                f"filters {unknown_filters} not allowed on metric {metric.name!r}"
-            )
-        needed_models = {base.name}
-        for dim in query.dimensions:
-            model, _ = self.layer.resolve_field(metric, dim)
-            needed_models.add(model.name)
-        for field in query.filters:
-            model, _ = self.layer.resolve_field(metric, field)
-            needed_models.add(model.name)
-        joins = self.layer.reachable(base, sorted(needed_models - {base.name}))
-        limit = (
-            metric.limit_max
-            if query.limit is None
-            else min(query.limit, metric.limit_max)
-        )
+        metrics, base, _dim_cols, _filters, joins, limit = self._resolve(query)
         return {
-            "metric": metric.name,
+            "metric": metrics[0].name if len(metrics) == 1 else "",
+            "metrics": [m.name for m in metrics],
             "base_table": base.table,
             "joins": [
                 {

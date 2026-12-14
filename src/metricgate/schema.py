@@ -97,14 +97,39 @@ class Metric(BaseModel):
 
 
 class MetricQuery(BaseModel):
-    """A request to evaluate a metric."""
+    """A request to evaluate one metric — or several over a shared model (E8).
+
+    ``metric`` and ``metrics`` are mutually exclusive. In multi-metric mode
+    every metric must share the same base model, and each dimension/filter
+    must be allowed by every queried metric (intersection governance).
+    """
 
     model_config = ConfigDict(extra="forbid")
 
-    metric: str
+    metric: str = ""
+    metrics: list[str] = Field(default_factory=list)
     dimensions: list[str] = Field(default_factory=list)
     filters: dict[str, FilterValue] = Field(default_factory=dict)
     limit: int | None = None
+
+    @model_validator(mode="after")
+    def _exactly_one_metric_spec(self) -> MetricQuery:
+        if bool(self.metric) == bool(self.metrics):
+            raise ValueError("specify exactly one of 'metric' or 'metrics'")
+        return self
+
+    def metric_names(self) -> list[str]:
+        return self.metrics or [self.metric]
+
+
+class TimeComparison(BaseModel):
+    """Period-over-period request: two inclusive date ranges (E8)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    column: str
+    current: tuple[str, str]
+    prior: tuple[str, str]
 
 
 class SemanticLayer(BaseModel):

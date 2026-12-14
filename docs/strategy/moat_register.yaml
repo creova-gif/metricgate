@@ -3,20 +3,20 @@
 repo: "metricgate"
 product_name: "MetricGate: Governed Semantic Layer & Verified SQL Compiler for AI Agents"
 license_model: "open-core"
-last_audited: "2026-12-13"
+last_audited: "2026-12-14"
 summary: "- **Full Spec:** [MetricGate: Governed Semantic Layer & Verified SQL Compiler for AI Agents](https://docs.google.com/document/d/14GDOzHdHf280sDef7me7GMHKCIDbCiWZQqnz69G8GLE/edit?usp=drivesdk&ouid=110227624285917376281)"
 
 moats:
   - id: "metricgate-moat-process-power"
     category: "process_power"
     priority: "primary"
-    maturity_gate: "M2"
+    maturity_gate: "M3"
     strategic_objective: "Deliver deterministic, auditable, domain-specialized execution workflows resilient to real-world edge cases."
     competitive_hypothesis: "Generic AI wrappers and manual workflows fail on determinism, exception recovery, and auditability."
     associated_capabilities:
       - "Core deterministic state machine and schema validation"
-      - "Append-only cryptographic audit logging and failure recovery"
-    implementation_status: "Working prototype: AST compiler + read-only verifier + ee/ RLS & cost breaker; 57 tests green incl. adversarial suite"
+      - "Append-only audit logging, verified-identity governance, failure recovery"
+    implementation_status: "Phase-2 surface shipped: discovery tools, evidence envelope + audit log, real PG/BQ adapters, http transport + bearer auth, verified-identity RLS + column policies, multi-metric + PoP, advisory NL interpret, TTL result cache; 107 tests green"
     research_dependencies:
       - "docs/research/RESEARCH_AGENDA.md"
     code_locations:
@@ -29,13 +29,15 @@ moats:
     evaluation_methodology: "Reproducible end-to-end accuracy, latency, and failure-recovery benchmarks against manual and generic LLM baselines."
     benchmark_baseline: "Manual workflow / ungrounded frontier LLM wrapper"
     acceptance_threshold: ">=99% deterministic invariant pass rate; zero unlogged state mutations"
-    latest_verified_result: "57/57 tests green (incl. 22+ adversarial governance cases); synthetic-tier compile benchmark harness in benchmarks/; production benchmark pending"
+    latest_verified_result: "107/107 tests green; benchmarks/accuracy_eval.py (synthetic tier, seeded+reproducible): 7/7 compile accuracy, 9/9 adversarial block rate vs raw-passthrough baseline; compile p50 204µs p99 779µs; production benchmark pending"
     evidence_references:
       - "tests/"
+      - "benchmarks/accuracy_eval.py"
+      - "benchmarks/results/accuracy_eval.json"
       - "docs/evaluation/EVALUATION_METHODOLOGY.md"
     remaining_risks:
-      - "Requires real design-partner edge cases to advance from M1 to M3/M4"
-    next_milestone: "Implement reproducible benchmark harness in benchmarks/ and verify M3 gate"
+      - "Synthetic-tier evidence only; requires design-partner edge cases and production telemetry to advance toward M4"
+    next_milestone: "Run accuracy eval against design-partner fixtures; add PG integration coverage in CI (service container)"
 
   - id: "metricgate-moat-proprietary-resources"
     category: "proprietary_resources"
@@ -86,7 +88,7 @@ moats:
     evaluation_methodology: "Automated security/invariant test suite and threat-model control coverage"
     benchmark_baseline: "Unverified startup MVP"
     acceptance_threshold: "100% critical/high STRIDE mitigations covered by automated tests"
-    latest_verified_result: "docs/THREAT_MODEL.md maps STRIDE threats to automated tests; 57/57 tests green"
+    latest_verified_result: "docs/THREAT_MODEL.md maps STRIDE threats to automated tests (phase-1 + phase-2 delta: transport auth, verified identity, interpret surface, cache isolation, audit); 107/107 tests green"
     evidence_references:
       - "docs/THREAT_MODEL.md"
       - "SECURITY.md"

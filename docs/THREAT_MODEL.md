@@ -30,3 +30,26 @@ MCP tool path, plus the `ee/` row-level security and cost controls.
   capability (BigQuery). DuckDB is protected post-flight only.
 - ee/ license check is a format check, not cryptographic attestation —
   hardening is tracked in the moat register.
+
+## Phase-2 delta (transport, identity, interpret, cache, audit)
+
+| Threat | Vector | Control | Verified by |
+|---|---|---|---|
+| Spoofing | Bearer-token theft / replay on http transport | Constant-time comparison; token never logged; claims stamped per-request into a contextvar and cleared after; TLS delegated to deployment (documented) | `test_wave2.py`, `test_wave3.py` |
+| Spoofing | Self-asserted tenant claims through tool arguments | Identity derives only from authenticated transport claims or server config (`METRICGATE_TOKEN_CLAIMS`, `METRICGATE_ORG_ID`); tool arguments carry no org/role | `test_wave3.py` |
+| Information disclosure | Per-role column exposure (PII dims) | ee/ column policies (`hide`/`mask`) rewritten on the AST post-compile and re-verified through the same read-only gate | `test_wave3.py` |
+| Elevation of privilege | Prompt injection through the NL interpret surface | interpret emits DSL only (never SQL); output is re-validated against metric/dimension/filter allowlists and refused on any undeclared reference | `test_wave4.py` |
+| Information disclosure | Cross-tenant cache reads | Cache keys include schema version, dialect, org_id, and role — a tenant key can never hit another tenant's rows | `test_wave4.py` |
+| Repudiation | Untraceable governed queries | Append-only JSONL audit log: metrics, filters, SQL, row count, governance applied, audit_id in every receipt | `test_wave1.py` |
+
+### Residual risks (phase 2)
+
+- Bearer tokens are static shared secrets — short TTL and rotation are
+  deployment concerns; there is no per-request signing yet.
+- The audit log may embed filter literals (including tenant-scoped values) —
+  treat `METRICGATE_AUDIT_LOG` files as sensitive artifacts; local-only,
+  no egress.
+- `interpret` is advisory-only; a real LLM proposer is injected by the
+  deployment, and its output is treated as untrusted input.
+- Cache TTL is process-local; multi-replica deployments need an external
+  store with the same key contract.

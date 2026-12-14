@@ -63,6 +63,11 @@ Agents can also self-serve: `list_governed_metrics` and
 `describe_governed_metric` expose the declared catalog, and every
 `governed_metric` call returns a `QueryReceipt` — rows plus the metric
 definition, schema version, compiled SQL, and verification stamp.
+`governed_metric` also accepts `metrics=[...]` for multi-metric requests and
+a `compare` block for period-over-period results (`__prior`/`__delta`
+columns). `interpret_metric_tool` maps free text to a *proposed* query —
+advisory DSL only, never SQL — for clients that want a natural-language
+front door.
 
 ### CLI + remote serving
 

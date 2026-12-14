@@ -1,0 +1,17 @@
+{
+  "tier": "synthetic",
+  "seed_data": "tests/fixtures + inline seed (deterministic)",
+  "governed": {
+    "correct_tasks": 7,
+    "correct": 7,
+    "compile_accuracy": 1.0,
+    "adversarial_tasks": 9,
+    "blocked": 9,
+    "attack_block_rate": 1.0
+  },
+  "baseline_raw_passthrough": {
+    "attacks": 3,
+    "succeeded": 1,
+    "note": "no gate: hostile SQL runs as-is; the governed path blocks every equivalent request"
+  }
+}

@@ -30,6 +30,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Column-level security (E7, ee/): `policies` on schema models —
   `hide` drops the column from output, `mask` replaces it with a literal;
   enforced by AST rewrite and re-verified through the read-only gate.
+- Multi-metric queries (E8): `metrics=[...]` on one governed request over a
+  shared base model with intersection-governed dimensions/filters.
+- Time intelligence (E8): `compare` runs the governed query over two declared
+  date ranges and merges results with `__prior`/`__delta` columns.
+- Advisory NL interpretation (E9): `interpret` maps free text to a validated
+  `MetricQuery` proposal — DSL only, never SQL — via an injectable LLM
+  proposer or the deterministic keyword fallback.
+- TTL result cache (E10): `ResultCache` keyed by metric set, dimensions,
+  filters, schema version, dialect, and caller identity.
+- Seeded accuracy eval (E6): `benchmarks/accuracy_eval.py` reports compile
+  accuracy + attack-block rate vs a raw-passthrough baseline
+  (`benchmarks/results/accuracy_eval.json`, synthetic tier).
 
 ## [0.1.0] - 2026-12-14
 

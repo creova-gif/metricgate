@@ -15,7 +15,8 @@ from metricgate.audit import AuditLogger
 from metricgate.backends import Backend, DuckDBBackend
 from metricgate.enterprise import GovernanceContext
 from metricgate.identity import CallerIdentity, governance_from_identity
-from metricgate.schema import SemanticLayer
+from metricgate.interpret import interpret_metric
+from metricgate.schema import SemanticLayer, TimeComparison
 from metricgate.service import (
     describe_metric,
     list_metrics,
@@ -57,13 +58,20 @@ def create_server(
 
     @server.tool()  # type: ignore[untyped-decorator]
     def governed_metric(
-        metric: str,
+        metric: str = "",
+        metrics: list[str] | None = None,
         dimensions: list[str] | None = None,
         filters: dict[str, Any] | None = None,
         limit: int | None = None,
+        compare: dict[str, Any] | None = None,
     ) -> dict[str, Any]:
-        """Query a governed metric; returns rows plus the verifiable receipt
-        (definition, schema version, compiled SQL, verification stamp).
+        """Query one governed metric — or several sharing a base model via
+        ``metrics`` — returning rows plus the verifiable receipt (definition,
+        schema version, compiled SQL, verification stamp).
+
+        ``compare`` is period-over-period: {"column": <declared filter field>,
+        "current": [start, end], "prior": [start, end]}; results gain
+        ``<metric>__prior`` and ``<metric>__delta`` columns.
 
         Tenant isolation and column policies come from the verified caller
         identity (http auth claims or server config) — never from arguments.
@@ -73,16 +81,27 @@ def create_server(
             if default_identity is not None
             else None
         )
+        tc = TimeComparison.model_validate(compare) if compare else None
         return query_governed_metric_receipt(
             layer,
             backend,
             metric,
+            metrics=metrics,
             dimensions=dimensions,
             filters=filters,
             limit=limit,
             governance=governance,
             audit=audit,
+            compare=tc,
         ).model_dump()
+
+    @server.tool()  # type: ignore[untyped-decorator]
+    def interpret_metric_tool(text: str) -> dict[str, Any]:
+        """Advisory natural-language interpretation (E9): maps free text to a
+        proposed governed query — DSL only, never SQL, always re-validated
+        against declared allowlists. Call governed_metric with the proposed
+        arguments to execute under full verification."""
+        return dict(interpret_metric(layer, text))
 
     @server.tool()  # type: ignore[untyped-decorator]
     def list_governed_metrics() -> list[dict[str, Any]]:
