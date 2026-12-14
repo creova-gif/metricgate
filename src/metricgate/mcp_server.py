@@ -13,6 +13,8 @@ from typing import Any
 
 from metricgate.audit import AuditLogger
 from metricgate.backends import Backend, DuckDBBackend
+from metricgate.enterprise import GovernanceContext
+from metricgate.identity import CallerIdentity, governance_from_identity
 from metricgate.schema import SemanticLayer
 from metricgate.service import (
     describe_metric,
@@ -22,9 +24,18 @@ from metricgate.service import (
 
 
 def create_server(
-    layer: SemanticLayer, backend: Backend, *, name: str = "metricgate"
+    layer: SemanticLayer,
+    backend: Backend,
+    *,
+    name: str = "metricgate",
+    default_identity: CallerIdentity | None = None,
 ) -> Any:
-    """Build a FastMCP server with the governed metric tool registered."""
+    """Build a FastMCP server with the governed metric tool registered.
+
+    ``default_identity`` supplies governance for transports with no per-request
+    identity (stdio) — e.g. a single-tenant org pinned via METRICGATE_ORG_ID.
+    Per-request identity stamped by the http transport always wins.
+    """
     server_cls = None
     for module_name, attr in (
         ("mcp.server.mcpserver", "MCPServer"),  # mcp>=2
@@ -52,7 +63,16 @@ def create_server(
         limit: int | None = None,
     ) -> dict[str, Any]:
         """Query a governed metric; returns rows plus the verifiable receipt
-        (definition, schema version, compiled SQL, verification stamp)."""
+        (definition, schema version, compiled SQL, verification stamp).
+
+        Tenant isolation and column policies come from the verified caller
+        identity (http auth claims or server config) — never from arguments.
+        """
+        governance = governance_from_identity() or (
+            GovernanceContext(org_id=default_identity.org_id, role=default_identity.role)
+            if default_identity is not None
+            else None
+        )
         return query_governed_metric_receipt(
             layer,
             backend,
@@ -60,6 +80,7 @@ def create_server(
             dimensions=dimensions,
             filters=filters,
             limit=limit,
+            governance=governance,
             audit=audit,
         ).model_dump()
 
@@ -107,7 +128,16 @@ def main() -> None:
     if not schema_path:
         raise SystemExit("METRICGATE_SCHEMA is required (path to metrics.yaml)")
     layer = SemanticLayer.from_yaml(schema_path)
-    create_server(layer, _backend_from_env()).run()
+    org_id = os.environ.get("METRICGATE_ORG_ID")
+    role = os.environ.get("METRICGATE_ROLE")
+    default_identity = (
+        CallerIdentity(org_id=org_id, role=role)
+        if org_id or role
+        else None
+    )
+    create_server(
+        layer, _backend_from_env(), default_identity=default_identity
+    ).run()
 
 
 if __name__ == "__main__":

@@ -42,6 +42,22 @@ class Join(BaseModel):
     right_key: str = "id"
 
 
+class ColumnPolicy(BaseModel):
+    """A column-security rule for one role (enforced by ee/, E7).
+
+    ``hide`` removes the column from query output; ``mask`` replaces it with
+    the ``mask`` literal. Declared here as metadata — the OSS core compiles
+    it but enforcement lives in ee/.
+    """
+
+    model_config = ConfigDict(extra="forbid")
+
+    column: str
+    role: str
+    action: Literal["hide", "mask"]
+    mask: str = "***"
+
+
 class Model(BaseModel):
     """A queryable physical table and its governance metadata."""
 
@@ -54,6 +70,16 @@ class Model(BaseModel):
     # Column carrying tenant identity; used by ee/ RLS injection. Listing it
     # here is metadata only — enforcement lives in ee/.
     rls_column: str | None = None
+    policies: list[ColumnPolicy] = Field(default_factory=list)
+
+    @model_validator(mode="after")
+    def _policy_columns_declared(self) -> Model:
+        for policy in self.policies:
+            if policy.column not in self.columns:
+                raise ValueError(
+                    f"policy column {policy.column!r} is not declared on {self.name!r}"
+                )
+        return self
 
 
 class Metric(BaseModel):

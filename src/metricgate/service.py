@@ -86,7 +86,9 @@ def query_governed_metric_receipt(
     sql = compiler.compile(query)
 
     applied: dict[str, Any] = {}
-    if governance is not None and (governance.org_id or governance.max_result_bytes):
+    if governance is not None and (
+        governance.org_id or governance.role or governance.max_result_bytes
+    ):
         from metricgate import enterprise
 
         if governance.org_id:
@@ -94,6 +96,11 @@ def query_governed_metric_receipt(
                 sql, layer, governance.org_id, backend.dialect
             )
             applied["org_id"] = governance.org_id
+        if governance.role:
+            sql = enterprise.apply_column_policies(
+                sql, layer, governance.role, backend.dialect
+            )
+            applied["role"] = governance.role
         if governance.max_result_bytes:
             applied["max_result_bytes"] = governance.max_result_bytes
             applied["max_scanned_bytes"] = governance.max_scanned_bytes

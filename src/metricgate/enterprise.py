@@ -21,6 +21,7 @@ class GovernanceContext:
     """Optional enterprise controls applied to a query."""
 
     org_id: str | None = None
+    role: str | None = None
     max_result_bytes: int | None = None
     max_scanned_bytes: int | None = None
 
@@ -43,6 +44,22 @@ def apply_row_level_security(
         )
     rls = importlib.import_module("ee.rls")
     return str(rls.apply_rls(sql, layer, org_id=org_id, dialect=dialect))
+
+
+def apply_column_policies(
+    sql: str, layer: SemanticLayer, role: str, dialect: str
+) -> str:
+    """Rewrite projections per declared column policies for ``role``.
+
+    Hide removes the column from the output entirely; mask replaces it with a
+    literal. Requires an enterprise license.
+    """
+    if not _licensed():
+        raise GovernanceError(
+            "column policies require an enterprise license (SORVEX_LICENSE_KEY)"
+        )
+    mod = importlib.import_module("ee.column_policy")
+    return str(mod.apply_column_policies(sql, layer, role=role, dialect=dialect))
 
 
 def enforce_cost_budget(

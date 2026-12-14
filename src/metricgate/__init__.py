@@ -11,6 +11,7 @@ from metricgate.errors import (
     SchemaError,
     UnsafeSqlError,
 )
+from metricgate.identity import CallerIdentity
 from metricgate.schema import MetricQuery, SemanticLayer
 from metricgate.service import (
     QueryReceipt,
@@ -31,6 +32,7 @@ __all__ = [
     "AuditLogger",
     "Backend",
     "BigQueryBackend",
+    "CallerIdentity",
     "Compiler",
     "CostExceededError",
     "DuckDBBackend",

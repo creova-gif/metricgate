@@ -13,6 +13,7 @@ import os
 from typing import Any
 
 from metricgate.backends import Backend
+from metricgate.identity import CallerIdentity, current_identity
 from metricgate.mcp_server import _backend_from_env, create_server
 from metricgate.schema import SemanticLayer
 
@@ -20,11 +21,17 @@ _UNAUTHORIZED = json.dumps({"error": "unauthorized"}).encode()
 
 
 class BearerAuthMiddleware:
-    """Pure-ASGI middleware requiring `Authorization: Bearer <token>`."""
+    """Pure-ASGI middleware requiring `Authorization: Bearer <token>`.
 
-    def __init__(self, app: Any, token: str) -> None:
+    ``claims`` maps each valid token to its verified identity (org/role);
+    a token mapping to ``None`` authenticates with no identity claims.
+    Authenticated claims are stamped into ``current_identity`` for the
+    duration of the request (E5).
+    """
+
+    def __init__(self, app: Any, claims: dict[str, CallerIdentity | None]) -> None:
         self.app = app
-        self.token = token
+        self.claims = claims
 
     async def __call__(self, scope: dict[str, Any], receive: Any, send: Any) -> None:
         if scope.get("type") in ("http", "websocket"):
@@ -32,10 +39,17 @@ class BearerAuthMiddleware:
                 k.decode("latin-1").lower(): v.decode("latin-1")
                 for k, v in scope.get("headers", [])
             }
-            expected = f"Bearer {self.token}"
-            if not hmac.compare_digest(
-                headers.get("authorization", ""), expected
-            ):
+            auth = headers.get("authorization", "")
+            presented = auth.removeprefix("Bearer ") if auth.startswith("Bearer ") else ""
+            matched = next(
+                (
+                    t
+                    for t in self.claims
+                    if hmac.compare_digest(presented, t)
+                ),
+                None,
+            )
+            if matched is None:
                 await send(
                     {
                         "type": "http.response.start",
@@ -45,7 +59,33 @@ class BearerAuthMiddleware:
                 )
                 await send({"type": "http.response.body", "body": _UNAUTHORIZED})
                 return
+            reset = current_identity.set(self.claims[matched])
+            try:
+                await self.app(scope, receive, send)
+            finally:
+                current_identity.reset(reset)
+            return
         await self.app(scope, receive, send)
+
+
+def _claims_from_env() -> dict[str, CallerIdentity | None]:
+    """Parse METRICGATE_TOKEN / METRICGATE_TOKEN_CLAIMS into a token→identity map.
+
+    METRICGATE_TOKEN_CLAIMS is a JSON object mapping each bearer token to
+    ``{"org_id": ..., "role": ...}`` (either field optional). METRICGATE_TOKEN
+    alone authenticates one token with no identity claims.
+    """
+    raw = os.environ.get("METRICGATE_TOKEN_CLAIMS")
+    if raw:
+        parsed = json.loads(raw)
+        return {
+            token: CallerIdentity(
+                org_id=claim.get("org_id"), role=claim.get("role")
+            )
+            for token, claim in parsed.items()
+        }
+    token = os.environ.get("METRICGATE_TOKEN")
+    return {token: None} if token else {}
 
 
 def build_http_app(
@@ -53,13 +93,19 @@ def build_http_app(
     backend: Backend,
     *,
     token: str | None = None,
+    claims: dict[str, CallerIdentity | None] | None = None,
     host: str = "127.0.0.1",
 ) -> Any:
-    """Build the streamable-http ASGI app, wrapped in auth when a token is set."""
+    """Build the streamable-http ASGI app, wrapped in auth when tokens are set."""
     server = create_server(layer, backend)
     app = server.streamable_http_app(host=host)
-    if token:
-        return BearerAuthMiddleware(app, token)
+    token_claims: dict[str, CallerIdentity | None]
+    if claims is not None:
+        token_claims = claims
+    else:
+        token_claims = {token: None} if token else {}
+    if token_claims:
+        return BearerAuthMiddleware(app, token_claims)
     return app
 
 
@@ -73,15 +119,16 @@ def main() -> None:
     schema_path = os.environ.get("METRICGATE_SCHEMA")
     if not schema_path:
         raise SystemExit("METRICGATE_SCHEMA is required (path to metrics.yaml)")
-    token = os.environ.get("METRICGATE_TOKEN")
-    if not token:
+    claims = _claims_from_env()
+    if not claims:
         raise SystemExit(
-            "METRICGATE_TOKEN is required — refusing to serve an unauthenticated endpoint"
+            "METRICGATE_TOKEN or METRICGATE_TOKEN_CLAIMS is required — "
+            "refusing to serve an unauthenticated endpoint"
         )
     host = os.environ.get("METRICGATE_HOST", "127.0.0.1")
     port = int(os.environ.get("METRICGATE_PORT", "8000"))
     layer = SemanticLayer.from_yaml(schema_path)
-    app = build_http_app(layer, _backend_from_env(), token=token, host=host)
+    app = build_http_app(layer, _backend_from_env(), claims=claims, host=host)
 
     import uvicorn
 

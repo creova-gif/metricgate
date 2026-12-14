@@ -12,6 +12,14 @@ models:
     table: customers
     columns: [id, org_id, name, segment]
     rls_column: org_id
+    policies:
+      - column: name
+        role: support
+        action: mask
+        mask: "[redacted]"
+      - column: segment
+        role: intern
+        action: hide
 metrics:
   - name: revenue
     model: orders
@@ -33,3 +41,11 @@ metrics:
     measure:
       type: count_distinct
       column: customer_id
+  - name: revenue_by_customer
+    model: orders
+    description: "Revenue grouped by customer attributes"
+    measure:
+      type: sum
+      column: amount
+    dimensions: [customers.name, customers.segment]
+    filters: [status]

@@ -22,6 +22,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   dialect render tests, BigQuery dry-run cost estimate.
 - `metricgate-serve`: streamable-http MCP transport with constant-time
   bearer-token auth (`METRICGATE_TOKEN` required; `metricgate[serve]` extra).
+- Identity passthrough (E5): `METRICGATE_TOKEN_CLAIMS` maps each bearer token
+  to verified `{org_id, role}` claims; the auth middleware stamps them into a
+  per-request identity that drives ee/ RLS and column policies. Identity is
+  never self-asserted through tool arguments. Stdio deployments can pin a
+  single-tenant identity via `METRICGATE_ORG_ID` / `METRICGATE_ROLE`.
+- Column-level security (E7, ee/): `policies` on schema models —
+  `hide` drops the column from output, `mask` replaces it with a literal;
+  enforced by AST rewrite and re-verified through the read-only gate.
 
 ## [0.1.0] - 2026-12-14
 

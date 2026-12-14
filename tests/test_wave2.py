@@ -151,7 +151,7 @@ def _run(app: Any, scope: dict[str, Any]) -> tuple[bool, list[dict[str, Any]]]:
 
 def test_bearer_auth_rejects_missing_header() -> None:
     inner = _InnerApp()
-    app = BearerAuthMiddleware(inner, "s3cret")
+    app = BearerAuthMiddleware(inner, {"s3cret": None})
     called, events = _run(app, _scope())
     assert not called
     assert events[0]["status"] == 401
@@ -159,7 +159,7 @@ def test_bearer_auth_rejects_missing_header() -> None:
 
 def test_bearer_auth_rejects_wrong_token() -> None:
     inner = _InnerApp()
-    app = BearerAuthMiddleware(inner, "s3cret")
+    app = BearerAuthMiddleware(inner, {"s3cret": None})
     called, _ = _run(
         app, _scope(headers=[(b"authorization", b"Bearer wrong")])
     )
@@ -168,7 +168,7 @@ def test_bearer_auth_rejects_wrong_token() -> None:
 
 def test_bearer_auth_accepts_valid_token() -> None:
     inner = _InnerApp()
-    app = BearerAuthMiddleware(inner, "s3cret")
+    app = BearerAuthMiddleware(inner, {"s3cret": None})
     called, events = _run(
         app, _scope(headers=[(b"authorization", b"Bearer s3cret")])
     )
