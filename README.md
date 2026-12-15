@@ -1,10 +1,15 @@
-# MetricGate
+<p align="center">
+  <img src="docs/assets/metricgate-lockup.png" alt="MetricGate" width="380" />
+</p>
 
-**Governed semantic layer and verified SQL compiler for AI agents.**
+<h3 align="center">Governed semantic layer and verified SQL compiler for AI agents.</h3>
 
-![Python 3.12+](https://img.shields.io/badge/python-%3E%3D3.12-blue)
-![License: Apache-2.0](https://img.shields.io/badge/license-Apache--2.0-blue)
-![mypy: strict](https://img.shields.io/badge/mypy-strict-green)
+<p align="center">
+  <img alt="Python 3.12+" src="https://img.shields.io/badge/python-%3E%3D3.12-DB2777" />
+  <img alt="License: Apache-2.0" src="https://img.shields.io/badge/license-Apache--2.0-3A424D" />
+  <img alt="mypy: strict" src="https://img.shields.io/badge/mypy-strict-3A424D" />
+  <a href="https://github.com/creova-gif/metricgate/actions"><img alt="CI" src="https://github.com/creova-gif/metricgate/actions/workflows/ci.yml/badge.svg" /></a>
+</p>
 
 AI agents shouldn't write SQL against your warehouse. MetricGate sits between
 the agent and the database: metrics are **declared** in `metrics.yaml`, every
@@ -96,8 +101,9 @@ Set `METRICGATE_AUDIT_LOG=/path/audit.jsonl` to append a structured record
 ## Verify
 
 ```bash
-pytest                             # 57 tests incl. adversarial governance suite
+pytest                              # 107 tests incl. adversarial governance suite
 mypy --strict src/ ee/ tests/
 ruff check src/ ee/ tests/
-python benchmarks/compile_bench.py # synthetic-tier compile benchmark
+python benchmarks/compile_bench.py  # synthetic-tier compile benchmark
+python benchmarks/accuracy_eval.py  # seeded accuracy + attack-block eval
 ```
